@@ -1,10 +1,10 @@
 #!/bin/bash
 
-#SBATCH --ntasks=1 #you get 3.75 GRAM per ntask
-#SBATCH -c 32
-#SBATCH --mem=96000
+##SBATCH --ntasks=1 #you get 3.75 GRAM per ntask (seeing if defaults work)
+#SBATCH -c 48
+##SBATCH --mem=96000 (defaults)
 #SBATCH --nodes=1
-#SBATCH --time=8:00:00
+#SBATCH --time=15:00:00
 #SBATCH --partition=amilan
 #SBATCH --qos=normal
 #SBATCH --output=geoschem_error_%j.log
@@ -50,6 +50,8 @@ export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 # (you can change the log file name below if you wish)
 # srun -c $OMP_NUM_THREADS time -p ./gcclassic >> GC.log
 /bin/time -p ./gcclassic >> GC.log
+#/bin/time -p ./gcclassic --dryrun >> log.dryrun
+
 
 # Exit normally
 exit 0

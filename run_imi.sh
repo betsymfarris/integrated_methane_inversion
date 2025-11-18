@@ -1,5 +1,5 @@
 #!/bin/bash
-
+#SBATCH --account=ucb726_asc1
 #SBATCH -N 1
 #SBATCH --partition=amilan
 #SBATCH --qos=normal

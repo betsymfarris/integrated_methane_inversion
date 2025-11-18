@@ -47,21 +47,28 @@ def apply_tropomi_operator_to_one_tropomi_file(filename):
     Example input (str): S5P_RPRO_L2__CH4____20220725T152751_20220725T170921_24775_03_020400_20230201T100624.nc
     """
 
-    result = apply_tropomi_operator(
-        filename=filename,
-        BlendedTROPOMI=blendedTROPOMI,
-        n_elements=False,  # Not relevant
-        gc_startdate=start_time_of_interest,
-        gc_enddate=end_time_of_interest,
-        xlim=[-180, 180],
-        ylim=[-90, 90],
-        gc_cache=os.path.join(config["workDir"], "gc_run", "OutputDir"),
-        build_jacobian=False,  # Not relevant
-        period_i=False,  # Not relevant
-        config=False,
-    )  # Not relevant
-    
-    return result["obs_GC"], filename
+#    result = apply_tropomi_operator(
+#        filename=filename,
+#        BlendedTROPOMI=blendedTROPOMI,
+#        n_elements=False,  # Not relevant
+#        gc_startdate=start_time_of_interest,
+#        gc_enddate=end_time_of_interest,
+#        xlim=[-180, 180],
+#        ylim=[-90, 90],
+#        gc_cache=os.path.join(config["workDir"], "gc_run", "OutputDir"),
+#        build_jacobian=False,  # Not relevant
+#        period_i=False,  # Not relevant
+#        config=False,
+#    )  # Not relevant
+#    
+#   return result["obs_GC"], filename
+    if result is None: # <-- ADD THIS BLOCK
+         print(f"!!! Operator returned None for TROPOMI file: {filename}")
+         # You could even check the logs or raise a custom error here
+         return None, filename # If you want to skip the file
+
+    print(f"--- Successfully processed TROPOMI file: {filename}") # <-- ADD THIS
+
 
 
 def create_daily_means(satelliteDir, start_time_of_interest, end_time_of_interest):
