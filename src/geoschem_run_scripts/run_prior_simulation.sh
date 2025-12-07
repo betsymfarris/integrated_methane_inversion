@@ -4,6 +4,7 @@
 #SBATCH --time=0-08:00:00
 #SBATCH --qos=normal
 #SBATCH -N 1
+#SBATCH -c 8
 
 ### Run directory
 RUNDIR=$(pwd -P)

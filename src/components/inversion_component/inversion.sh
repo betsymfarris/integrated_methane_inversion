@@ -90,6 +90,7 @@ run_inversion() {
         -t $InvTime \
         -p $SchedulerPartition \
 	--qos=normal \
+	--account=ucb726_asc1 \
         -W run_inversion.sh $FirstSimSwitch
     wait
 

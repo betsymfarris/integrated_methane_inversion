@@ -2,7 +2,7 @@
 ## Documentation @ https://imi.readthedocs.io/en/latest/getting-started/imi-config-file.html
 
 ## General
-RunName: "test_prelim_Jan2024_redo"
+RunName: "GCupdate_week1_Jan2024_ensemble"
 isAWS: false
 UseSlurm: true
 SafeMode: true
@@ -10,11 +10,11 @@ S3Upload: false
 
 ## Period of interest
 StartDate: 20240101
-EndDate: 20240201
+EndDate: 20240107
 SpinupMonths: 1
 
 ## Use blended TROPOMI+GOSAT data (true)? Or use operational TROPOMI data (false)?
-BlendedTROPOMI: true
+BlendedTROPOMI: false
 
 ## Use observations over water? Set to false to filter out water observations
 UseWaterObs: false
@@ -92,7 +92,7 @@ PriorErrorBCs: [10.0]
 PriorErrorBufferElements: [0.5]
 PriorErrorOH: [0.1]
 ObsError: [15]
-Gamma: [1.0]
+Gamma: [0.1, 0.5, 1.0]
 PrecomputedJacobian: false
 
 ## Grid
@@ -217,7 +217,7 @@ OutputPath: "/scratch/alpine/befa4441/imi/IMI_output"
 DataPath: "/scratch/alpine/befa4441/imi/ExtData"
 
 ## Path to TROPOMI Data
-DataPathTROPOMI: "/scratch/alpine/befa4441/imi/IMI_inputs/ch4/tropomi"
+#DataPathTROPOMI: "/scratch/alpine/befa4441/imi/IMI_inputs/ch4/tropomi"
 
 ## Conda environment file
 ## See envs/README to create the Conda environment specified below
@@ -234,21 +234,13 @@ RestartDownload: true
 
 ## Path to initial GEOS-Chem restart file + prefix
 ##   ("YYYYMMDD_0000z.nc4" will be appended)
-<<<<<<< HEAD
-RestartFilePrefix: "/scratch/alpine/befa4441/imi/IMI_inputs/ch4/tropomi-boundary-conditions/v2024-06/GEOSChem.BoundaryConditions."
+
+RestartFilePrefix: "/scratch/alpine/befa4441/imi/IMI_inputs/ch4/tropomi-boundary-conditions/v2025-06/GEOSChem.BoundaryConditions."
 
 ## Path to GEOS-Chem boundary condition files (for regional simulations)
 ## BCversion will be appended to the end of this path. ${BCpath}/${BCversion}
 BCpath: "/scratch/alpine/befa4441/imi/IMI_inputs/ch4/tropomi-boundary-conditions"
-BCversion: "v2024-06"
-=======
-RestartFilePrefix: "/home/ubuntu/ExtData/BoundaryConditions/v2025-06-blended/GEOSChem.BoundaryConditions."
-
-## Path to GEOS-Chem boundary condition files (for regional simulations)
-## BCversion will be appended to the end of this path. ${BCpath}/${BCversion}
-BCpath: "/home/ubuntu/ExtData/BoundaryConditions"
-BCversion: "v2025-06-blended"
->>>>>>> upstream/main
+BCversion: "v2025-06"
 
 ## Options to download missing GEOS-Chem input data from AWS S3
 ##   NOTE: Must have AWS CLI enabled

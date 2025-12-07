@@ -1,8 +1,9 @@
 #!/bin/bash
+#SBATCH --account=ucb726_asc1
 #SBATCH --job-name=boundary_conditions
 #SBATCH --partition=amilan
 #SBATCH --qos=normal
-#SBATCH --time=03:00:00
+#SBATCH --time=010:00:00
 #SBATCH --nodes=1
 #SBATCH --ntasks=4
 #SBATCH --output=debug_%j.log
@@ -125,7 +126,7 @@ wait
 cd "${cwd}"
 ##sbatch -W -J blended -o boundary_conditions.log --open-mode=append -p ${partition} --qos=normal -t 0-04:00 --mem 64000 -c 20 --wrap "source $condaFile; conda activate $condaEnv; python write_boundary_conditions.py True $blendedDir $gcStartDate $gcEndDate"
 #wait # run for Blended TROPOMI+GOSAT
-sbatch -W -J tropomi -o boundary_conditions.log --open-mode=append -p ${partition} --qos=normal -t 0-04:00 --mem 64000 -c 20 --wrap "source $condaFile; conda activate $condaEnv; python write_boundary_conditions.py False $tropomiDir $gcStartDate $gcEndDate"
+sbatch -W -J tropomi -o boundary_conditions.log --open-mode=append -p ${partition} --qos=normal -t 0-08:00 --mem 64000 -c 20 --wrap "source $condaFile; conda activate $condaEnv; python write_boundary_conditions.py False $tropomiDir $gcStartDate $gcEndDate"
 wait # run for TROPOMI data
 echo "" >>"${cwd}/boundary_conditions.log"
 #echo "Blended TROPOMI+GOSAT boundary conditions --> ${workDir}/blended-boundary-conditions" >>"${cwd}/boundary_conditions.log"

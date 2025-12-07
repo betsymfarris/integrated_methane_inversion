@@ -85,7 +85,7 @@ run_spinup() {
 
     # Submit job to job scheduler
     sbatch --mem $RequestedMemory \
-        --ntasks=$RequestedCPUs \
+        -c $RequestedCPUs \
         -t $RequestedTime \
         -p $SchedulerPartition \
 	--qos=normal \

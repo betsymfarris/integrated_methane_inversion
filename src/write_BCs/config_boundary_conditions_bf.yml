@@ -3,7 +3,7 @@ startDate: "20240430"
 endDate: "20250701"
 
 ## A directory with a lot of space where you can write the BCs (and intermediate files)
-workDir: "/scratch/alpine/befa4441/imi/IMI_inputs/ch4/2024-2025_07_run3"
+workDir: "/scratch/alpine/befa4441/imi/IMI_inputs/ch4/2024_5-2025_07_v4"
 
 ## Paths to TROPOMI data and blended TROPOMI+GOSAT data
 tropomiDir: "/scratch/alpine/befa4441/imi/IMI_inputs/ch4/tropomi"
@@ -17,7 +17,7 @@ geosChemDataPath: "/scratch/alpine/befa4441/imi/ExtData"
 partition: amilan
 
 ## A restart file for GEOS-Chem for your simulation start date
-restartFilePath: "/projects/befa4441/integrated_methane_inversion/src/write_BCs/GEOSChem.Restart.20240331_0000z.nc4"
+restartFilePath: "/projects/befa4441/integrated_methane_inversion/src/write_BCs/Restarts/GEOSChem.Restart.20240331_0000z.nc4"
 
 # Debug or not?
 debug: true

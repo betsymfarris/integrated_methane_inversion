@@ -4,7 +4,8 @@
 #SBATCH --partition=amilan
 #SBATCH --qos=normal
 #SBATCH --ntasks=1
-#SBATCH --mem=2000
+##SBATCH --mem=2000
+#SBATCH --time=0-20:00:00
 #SBATCH -o "imi_output.log"
 
 # This script will run the Integrated Methane Inversion (IMI) with GEOS-Chem.
@@ -163,8 +164,8 @@ echo "# TROPOMI/blended processor version(s): ${TROPOMI_PROCESSOR_VERSION}" >>"$
 # Download TROPOMI or blended dataset from AWS
 tropomiCache=${RunDirs}/satellite_data
 
-if "true"; then
-#if [[ -z "$DataPathTROPOMI" ]]; then
+#if "true"; then
+if [[ -z "$DataPathTROPOMI" ]]; then
     mkdir -p -v $tropomiCache
 
     if "$BlendedTROPOMI"; then
@@ -173,7 +174,8 @@ if "true"; then
         downloadScript=src/utilities/download_TROPOMI.py
     fi
     sbatch --mem=$RequestedMemory \
-        --ntasks=$RequestedCPUs \
+	-c  $RequestedCPUs\
+    	#--cpus-per-task=$RequestedCPUs \
 	--qos=normal \
         -t $RequestedTime \
         -p $SchedulerPartition \

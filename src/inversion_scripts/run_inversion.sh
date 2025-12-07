@@ -4,7 +4,7 @@
 #SBATCH --partition=amilan
 #SBATCH --qos=normal
 #SBATCH --time=0-23:00:00
-
+#SBATCH --account=ucb726_asc1
 #SBATCH -o run_inversion_%j.out
 
 ##=======================================================================

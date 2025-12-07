@@ -1,5 +1,6 @@
 #!/bin/bash
 
+#SBATCH --account=ucb726_asc1
 ##SBATCH --ntasks=1 #you get 3.75 GRAM per ntask (seeing if defaults work)
 #SBATCH -c 48
 ##SBATCH --mem=96000 (defaults)
