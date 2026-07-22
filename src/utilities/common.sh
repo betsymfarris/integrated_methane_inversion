@@ -38,17 +38,23 @@ submit_slurm_job() {
     if [[ $1 = "true" ]]; then
         sbatch -N 1 \
             --mem $2 \
-            -c $3 \
+            --ntasks=1 \
+            --cpus-per-task=$3 \
             -t $4 \
             -p $5 \
+            $SchedulerQOSFlag \
+            $SchedulerAccountFlag \
             -o imi_output.tmp \
             -W ${@:6}; wait;
     else
         sbatch -N 1 \
             --mem $2 \
-            -c $3 \
+            --ntasks=1 \
+            --cpus-per-task=$3 \
             -t $4 \
             -p $5 \
+            $SchedulerQOSFlag \
+            $SchedulerAccountFlag \
             -W ${@:6}; wait;
     fi
 }
@@ -473,9 +479,12 @@ get_run_duration() {
   local m2=$(date -d "$end_date" +%m)
   local d2=$(date -d "$end_date" +%d)
 
-  local years=$((y2 - y1))
-  local months=$((m2 - m1))
-  local days=$((d2 - d1))
+  # Force base-10 interpretation: %m/%d are zero-padded (e.g. "08", "09"), which
+  # bash arithmetic otherwise parses as octal literals and "08"/"09" aren't valid
+  # octal digits, aborting the arithmetic ("value too great for base").
+  local years=$((10#$y2 - 10#$y1))
+  local months=$((10#$m2 - 10#$m1))
+  local days=$((10#$d2 - 10#$d1))
 
   # Adjust negative days
   if (( days < 0 )); then

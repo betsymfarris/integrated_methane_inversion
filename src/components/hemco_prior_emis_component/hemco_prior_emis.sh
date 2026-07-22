@@ -347,6 +347,8 @@ run_prior_gchp() {
         -n $TOTAL_CORES \
         -t $RequestedTime \
         -p $SchedulerPartition \
+        $SchedulerQOSFlag \
+        $SchedulerAccountFlag \
         -W ${RunName}_HEMCO_Prior_Emis.run
     wait
 

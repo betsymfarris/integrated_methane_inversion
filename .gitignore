@@ -15,3 +15,6 @@ slurm-*.out
 config.yml
 config.aws.yml
 src/utilities/download_files.py
+
+# Personal working configs (site-specific paths/run names)
+config_*.yml

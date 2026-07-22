@@ -6,16 +6,19 @@
 # using the RemoveGlobalMet option.
 
 ##############################################################################
-# Custom to Harvard FAS RC cluster:
+# Custom to CURC Alpine cluster:
 #SBATCH -n 1
 #SBATCH -t 0-6:00
-#SBATCH -p huce_cascade
+#SBATCH -p acpu
+#SBATCH --qos=cpu-normal
 #SBATCH --mem=2gb
 #SBATCH --mail-type=END
+## Optional: charge a specific allocation, e.g. an Ascent allocation
+##SBATCH --account=
 
 # Load modules for CDO
-module load intel/17.0.4-fasrc01
-module load cdo/1.9.4-fasrc02
+module load intel/2022.1.2
+module load cdo/2.1.1
 ##############################################################################
 
 ##############################################################################

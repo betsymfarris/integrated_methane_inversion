@@ -6,10 +6,13 @@ rm -f .error_status_file.txt
 
 if [[ $SchedulerType = "slurm" || $SchedulerType = "tmux" ]]; then
     sbatch --array={START}-{END}{JOBS} --mem $RequestedMemory \
-        -c $RequestedCPUs \
+        --ntasks=1 \
+        --cpus-per-task=$RequestedCPUs \
         -N 1 \
         -t $RequestedTime \
         -p $SchedulerPartition \
+        $SchedulerQOSFlag \
+        $SchedulerAccountFlag \
         -o imi_output.tmp \
         --open-mode=append \
         -W run_jacobian_simulations.sh

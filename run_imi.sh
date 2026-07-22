@@ -1,9 +1,17 @@
 #!/bin/bash
 
+# NOTE: partition/qos/time are hardcoded for CURC Alpine, which (unlike Harvard
+# Cannon) requires an explicit --qos on every submission and has no cluster-wide
+# default partition. These #SBATCH values can't read config.yml, since sbatch
+# parses them before the script runs. Bump --time if a run needs longer than
+# 10 hours end-to-end (this job waits on every child stage it submits).
 #SBATCH -N 1
-#SBATCH -c 1
-#SBATCH --mem=2000
-#SBATCH --mail-type=END
+#SBATCH --ntasks=5
+##SBATCH --mem=2000
+#SBATCH --partition=acpu
+#SBATCH --qos=cpu-normal
+#SBATCH --time=0-08:00:00
+#SBATCH --mail-type=FAIL,END
 #SBATCH -o "imi_output.log"
 
 ## Uncomment to use PBS
@@ -65,6 +73,22 @@ export PYTHONPATH=${PYTHONPATH}:$(pwd -P)
 
 # Parsing the config file
 eval $(python src/utilities/parse_yaml.py ${ConfigFile})
+
+# Build optional --qos/--account flags for sbatch calls. SchedulerQOS/
+# SchedulerAccount are only defined on clusters (e.g. CURC Alpine) that
+# require them; on clusters without cluster-wide scheduler defaults, these
+# flags are empty and drop out of the sbatch command lines that use them.
+if [[ -n "$SchedulerQOS" ]]; then
+    SchedulerQOSFlag="--qos=$SchedulerQOS"
+else
+    SchedulerQOSFlag=""
+fi
+if [[ -n "$SchedulerAccount" ]]; then
+    SchedulerAccountFlag="--account=$SchedulerAccount"
+else
+    SchedulerAccountFlag=""
+fi
+export SchedulerQOSFlag SchedulerAccountFlag
 
 if [[ -z "$GEOSChemEnv" ]]; then
     printf "\nWarning: GEOS-Chem environment not specified in config file.\n"
@@ -173,7 +197,7 @@ if [[ -z "$DataPathObs" ]]; then
     else
         printf "$SatelliteProduct is not currently supported for download"
     fi
-    submit_job $SchedulerType true $RequestedMemory $RequestedCPUs $RequestedTime $downloadScript $StartDate $EndDate $satelliteCache
+    submit_job $SchedulerType true $RequestedMemory $RequestedCPUs $RequestedTime $SchedulerPartition $downloadScript $StartDate $EndDate $satelliteCache
 else
     # use existing tropomi data and create a symlink to it
     if [[ ! -L $satelliteCache ]]; then

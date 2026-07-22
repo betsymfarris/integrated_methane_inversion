@@ -149,6 +149,8 @@ run_spinup() {
             -n $TOTAL_CORES \
             -t $RequestedTime \
             -p $SchedulerPartition \
+            $SchedulerQOSFlag \
+            $SchedulerAccountFlag \
             -W ${RunName}_Spinup.run
 	wait
     else

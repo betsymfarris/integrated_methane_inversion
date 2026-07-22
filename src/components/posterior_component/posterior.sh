@@ -240,6 +240,8 @@ run_posterior() {
             -n $TOTAL_CORES \
             -t $RequestedTime \
             -p $SchedulerPartition \
+            $SchedulerQOSFlag \
+            $SchedulerAccountFlag \
             -W ${RunName}_Posterior.run
 	wait
     else

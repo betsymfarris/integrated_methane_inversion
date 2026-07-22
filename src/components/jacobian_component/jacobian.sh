@@ -579,6 +579,8 @@ cd \${RUNDIR}" jacobian_runs/run_jacobian_simulations.sh
                     -n $TOTAL_CORES \
                     -t $RequestedTime \
                     -p $SchedulerPartition \
+                    $SchedulerQOSFlag \
+                    $SchedulerAccountFlag \
                     -W run_bkgd_simulation.sh
 		wait
             else
@@ -630,6 +632,8 @@ cd \${RUNDIR}" jacobian_runs/run_jacobian_simulations.sh
                 -t $RequestedTime \
                 -o imi_output.tmp \
                 -p $SchedulerPartition \
+                $SchedulerQOSFlag \
+                $SchedulerAccountFlag \
                 -W run_prior_simulation.sh
 	    wait
 	    cat imi_output.tmp >>${InversionPath}/imi_output.log
@@ -654,6 +658,8 @@ cd \${RUNDIR}" jacobian_runs/run_jacobian_simulations.sh
                     -n $TOTAL_CORES \
                     -t $RequestedTime \
                     -p $SchedulerPartition \
+                    $SchedulerQOSFlag \
+                    $SchedulerAccountFlag \
                     -W run_bkgd_simulation.sh
 		wait
             else

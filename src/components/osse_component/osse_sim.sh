@@ -122,9 +122,12 @@ run_osse() {
 
     # Submit job to job scheduler
     sbatch --mem $RequestedMemory \
-        -c $RequestedCPUs \
+        --ntasks=1 \
+        --cpus-per-task=$RequestedCPUs \
         -t $RequestedTime \
         -p $SchedulerPartition \
+        $SchedulerQOSFlag \
+        $SchedulerAccountFlag \
         -W ${OSSEName}.run
     wait
 

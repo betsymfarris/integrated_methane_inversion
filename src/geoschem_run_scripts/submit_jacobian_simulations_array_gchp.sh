@@ -10,6 +10,8 @@ sbatch --array={START}-{END}{JOBS} --mem $RequestedMemory \
 -n $TOTAL_CORES \
 -t $RequestedTime \
 -p $SchedulerPartition \
+$SchedulerQOSFlag \
+$SchedulerAccountFlag \
 -o imi_output.tmp \
 --open-mode=append \
 -W run_jacobian_simulations.sh

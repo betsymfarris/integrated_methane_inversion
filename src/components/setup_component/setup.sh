@@ -376,7 +376,7 @@ activate_observations() {
     if "$DoObsPack"; then
         sed -i "/obspack/{N;s/activate: false/activate: true/}" geoschem_config.yml
         ln -s ${DataPath}/Observations/ObsPack ObsPack
-        OLD="input_file: .\/obspack_co2_1_OCO2MIP_2018-11-28.YYYYMMDD.nc"
+        OLD="input_file: .\/obspack_input_for_testing.20190701.nc"
         NEW="input_file: .\/ObsPack\/CH4\/YYYY\/obspack_ch4.YYYYMMDD.nc"
         sed -i "s|$OLD|$NEW|g" geoschem_config.yml
     fi 
