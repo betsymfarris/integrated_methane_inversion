@@ -114,6 +114,7 @@ optional_rules: Dict[str, Rule] = {
     "NudgeFactor": float,
     "DynamicKFClustering": bool,
     "CustomPeriodsCSV": str,
+    "CleanUpJacobianRuns": bool,
     # ReducedDimensionStateVector-related
     "ClusteringMethod": str,
     "NumberOfElements": int,

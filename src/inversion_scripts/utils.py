@@ -1,5 +1,6 @@
 import os
 import sys
+import glob
 import pickle
 from datetime import datetime, timedelta
 import numpy as np
@@ -627,11 +628,25 @@ def plot_time_series(
     # Set the figure size
     _, ax1 = plt.subplots(figsize=fig_size)
 
-    # Plot emissions time series
+    # Fixed color/style per series so repeat calls (and the companion
+    # concentration time series plot) stay visually consistent: dashed blue
+    # markers for any "prior" series, solid red markers for "posterior",
+    # a thin solid line (no markers) for a moving average of either, and
+    # matplotlib's default cycling for anything else.
     for i in range(len(y_data)):
-        # only use line for moving averages
-        if "moving" in line_labels[i].lower():
-            ax1.plot(x_data, y_data[i], label=line_labels[i])
+        label_lower = line_labels[i].lower()
+        if "moving" in label_lower:
+            ax1.plot(x_data, y_data[i], label=line_labels[i], color="firebrick", linewidth=1.4)
+        elif "prior" in label_lower:
+            ax1.plot(
+                x_data, y_data[i], label=line_labels[i], linestyle="--",
+                marker="o", markersize=4, color="tab:blue", linewidth=1.1,
+            )
+        elif "posterior" in label_lower:
+            ax1.plot(
+                x_data, y_data[i], label=line_labels[i], linestyle="None",
+                marker="s", markersize=4, color="tab:red",
+            )
         else:
             ax1.plot(
                 x_data, y_data[i], linestyle="None", marker="o", label=line_labels[i]
@@ -639,20 +654,28 @@ def plot_time_series(
 
     lines = ax1.get_lines()
 
-    # Plot DOFS time series using red
+    # Plot DOFS time series on a twin axis, in green -- not red, since
+    # "posterior" series above are now fixed to red and DOFS next to a
+    # same-colored posterior line would be hard to tell apart at a glance.
     if DOFS is not None:
-        # Create a twin y-axis
         ax2 = ax1.twinx()
-        ax2.plot(x_data, DOFS, linestyle="None", marker="o", color="red", label="DOFS")
-        ax2.set_ylabel("DOFS", color="red")
-        ax2.tick_params(axis="y", labelcolor="red")
-        ax2.set_ylim(0, 1)
+        ax2.plot(x_data, DOFS, linestyle="None", marker="d", color="tab:green", label="DOFS")
+        ax2.set_ylabel("DOFS", color="tab:green")
+        ax2.tick_params(axis="y", labelcolor="tab:green")
+        # DOFS is a trace over all ROI state vector elements, not a single
+        # element's averaging kernel diagonal -- it is not bounded to [0, 1]
+        # and commonly exceeds 1 for regional inversions with many ROI
+        # elements, so only pin the bottom and let the top auto-scale.
+        ax2.set_ylim(bottom=0)
         # add DOFS line to legend
         lines = ax1.get_lines() + ax2.get_lines()
 
-    # use a date string for the x axis locations
-    plt.gca().xaxis.set_major_locator(mdates.WeekdayLocator())
-    plt.gca().xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d"))
+    # use an adaptive date locator/formatter so the x axis stays readable
+    # regardless of how many periods are being plotted (a fixed weekly
+    # locator becomes unreadable well before a year of weekly periods)
+    locator = mdates.AutoDateLocator()
+    plt.gca().xaxis.set_major_locator(locator)
+    plt.gca().xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
     # tilt the x axis labels
     plt.xticks(rotation=x_rotation)
     # scientific notation for y axis
@@ -663,6 +686,66 @@ def plot_time_series(
     plt.title(title)
     plt.legend(lines, [line.get_label() for line in lines])
     plt.show()
+
+
+def load_roi_averaged_concentration_timeseries(outputdir, roi_mask, species="CH4"):
+    """
+    Surface-level (lev=0), region-of-interest-averaged CH4 (or other
+    species) concentration time series, in ppb, from a directory of
+    GEOSChem.SpeciesConc.*.nc4 files -- e.g. an IMI run's
+    posterior_run/OutputDir, or a separate standalone GEOS-Chem run used as
+    the prior concentration source.
+
+    roi_mask : xr.DataArray of booleans (or 0/1), on the same lat/lon grid
+        as the SpeciesConc output (e.g. state_vector_labels <= last_ROI_element,
+        as already computed for the state vector / total emissions plots
+        earlier in this notebook). Grid cells outside the mask get zero
+        weight, so this averages only the region of interest, not the full
+        domain including its GEOS-Chem buffer zone. Any dims besides lat/lon
+        (e.g. StateVector.nc's own dummy singleton "time" dim, coordinate
+        value 2000-01-01, unrelated to the actual run dates -- present
+        because kf_notebook.ipynb's state_vector_labels is never .squeeze()'d)
+        are dropped before use: left in place, xarray would auto-align that
+        fake time coordinate against this function's real SpeciesConc time
+        values, find zero overlap, and silently return an all-empty result
+        instead of raising an error.
+
+    Weighting combines roi_mask with cos(latitude) (an area proxy on a
+    regular lat-lon grid), matching the weighting convention already used
+    for total emissions (sum_total_emissions with the AREA field) and for
+    the site-level concentration averaging in src/notebooks/postproc_site_utils.py.
+
+    Returns an xr.DataArray indexed by time, or None if no files are found.
+    """
+    all_files = glob.glob(os.path.join(outputdir, "GEOSChem.SpeciesConc.*.nc4"))
+    files = sorted(
+        f for f in all_files if "Copy" not in f and not os.path.basename(f).startswith(".")
+    )
+    if not files:
+        return None
+
+    var = f"SpeciesConcVV_{species}"
+    mask_bool = roi_mask.squeeze(drop=True).astype(bool)
+
+    def preprocess(ds):
+        sub = ds[[var]].isel(lev=0)
+        weights = np.cos(np.deg2rad(sub["lat"])) * mask_bool
+        return sub.weighted(weights).mean(dim=["lat", "lon"], keep_attrs=True)
+
+    ds = xr.open_mfdataset(
+        files,
+        preprocess=preprocess,
+        combine="nested",
+        concat_dim="time",
+        chunks={"time": 200},
+        data_vars="minimal",
+        coords="minimal",
+        compat="override",
+    ).drop_duplicates(dim="time", keep="first")
+
+    da = (ds[var] * 1e9).rename(f"{species}_ppb")
+    da.attrs["units"] = "ppb"
+    return da.compute()
 
 
 def filter_tropomi(tropomi_data, xlim, ylim, startdate, enddate, use_water_obs=False):

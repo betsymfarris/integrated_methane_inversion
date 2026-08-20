@@ -85,6 +85,10 @@ UpdateFreqDays: 7
 NudgeFactor: 0.1
 MakePeriodsCSV: true
 CustomPeriodsCSV: "/path/to/periods.csv"
+## jacobian_runs/ is reused across every period and otherwise accumulates
+## every period's raw diagnostic output indefinitely. Set true to delete
+## each period's raw jacobian_runs output once its inversion succeeds.
+CleanUpJacobianRuns: false
 
 ## State vector
 CreateAutomaticRectilinearStateVectorFile: true

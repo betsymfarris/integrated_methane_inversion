@@ -18,8 +18,12 @@ setup_kf() {
     ln -sf $StateVectorFile ${RunDirs}/kf_inversions/StateVector.nc
 
     # copy kf notebook to kf_inversions directory
+    # Point it at this run's own archived config (../config_${RunName}.yml, one level
+    # up from kf_inversions/), not $ConfigPath -- $ConfigPath is the live repo-root
+    # config file used to launch run_imi.sh, which may have since been edited for a
+    # different run by the time this notebook is opened for review.
     cp ${InversionPath}/src/notebooks/kf_notebook.ipynb ${RunDirs}/kf_inversions/
-    sed -i 's|\/home\/ubuntu\/integrated_methane_inversion\/config.yml|'$ConfigPath'|g' ${RunDirs}/kf_inversions/kf_notebook.ipynb
+    sed -i 's|\/home\/ubuntu\/integrated_methane_inversion\/config.yml|..\/config_'$RunName'.yml|g' ${RunDirs}/kf_inversions/kf_notebook.ipynb
 
     # Define Kalman filter update periods
     if "$MakePeriodsCSV"; then

@@ -18,3 +18,7 @@ src/utilities/download_files.py
 
 # Personal working configs (site-specific paths/run names)
 config_*.yml
+
+# Regenerable plot/cache output from the analysis notebooks in src/notebooks/
+# (SAVE_DIR in each notebook's Config cell) -- not source, just cached PNGs/CSVs.
+src/notebooks/*output*/

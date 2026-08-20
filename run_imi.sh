@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# NOTE: partition/qos/time are hardcoded for CURC Alpine, which (unlike Harvard
+# NOTE: partition/qos/account/time are hardcoded for CURC Alpine, which (unlike Harvard
 # Cannon) requires an explicit --qos on every submission and has no cluster-wide
 # default partition. These #SBATCH values can't read config.yml, since sbatch
 # parses them before the script runs. Bump --time if a run needs longer than
@@ -10,6 +10,7 @@
 ##SBATCH --mem=2000
 #SBATCH --partition=acpu
 #SBATCH --qos=cpu-normal
+#SBATCH --account=ucb726_asc1
 #SBATCH --time=0-08:00:00
 #SBATCH --mail-type=FAIL,END
 #SBATCH -o "imi_output.log"

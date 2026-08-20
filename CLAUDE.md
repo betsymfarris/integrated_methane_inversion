@@ -323,6 +323,221 @@ this fix only re-executes the runs that actually failed (`run_jacobian_simulatio
 need to delete/redownload `ExtData` or rebuild `jacobian_runs/`, and no need to restart the Kalman run
 from scratch.
 
+## `jacobian_runs/` storage accumulation in KalmanMode — `CleanUpJacobianRuns` flag (2026-07-22)
+
+`jacobian_runs/` is **one shared set of ~205 run directories reused across every period** (`change_dates.py`
+just rewrites dates in place each period — see the `KalmanMode bugs` section above). Nothing ever cleaned up
+a period's raw diagnostic output (`GEOSChem.SpeciesConc.*.nc4`, `GEOSChem.StateMetLevEdge.*.nc4`) once that
+period's inversion finished with it, so it accumulated **every period, forever**, in the same directories.
+On a real run this hit ~190GB/period (perturbed runs are ~5x the base run's size since each bundles
+`NumJacobianTracers` dummy-species perturbations per simulation) — 26 periods in, `jacobian_runs/` alone was
+~4.9T out of the run's 5.0T total, and the user hit their full scratch quota at period 27.
+
+**Confirmed via code tracing (not just file layout) that this data is genuinely single-use per period**:
+`setup_gc_cache.py` reads the base run's raw output and writes a much smaller extracted copy to
+`kf_inversions/period{N}/data_geoschem`; `satellite_operator.py`'s `virtual_satellite_columns_from_jacobian`
+(~[operators/satellite_operator.py:1142](src/inversion_scripts/operators/satellite_operator.py#L1142)) reads
+each perturbed run's raw `SpeciesConc` directly from `jacobian_runs/`, but only for that period's own
+`gc_date`. Nothing downstream — later periods (which read only their own freshly-regenerated dates), 
+`invert.py`, the visualization notebooks, or any user post-processing notebook — ever reads a period's raw
+`jacobian_runs` output again once that period's `run_inversion.sh` has completed. What actually carries
+forward between periods is the *scale-factor* state (`ScaleFactors.nc`, `archive_sf/*.nc`,
+`hemco_prior_emis/OutputDir`), not retained concentration data — confirmed by checking `prepare_sf.py`
+(the period-to-period nudging function), which touches only those files, never raw `SpeciesConc`.
+
+**Fix**: new optional config key `CleanUpJacobianRuns` (bool, defaults `false` for backward compatibility —
+see `optional_rules` in `sanitize_input_yaml.py`). When `true` (and only when `KalmanMode: true`),
+`run_inversion.sh` deletes that period's raw `GEOSChem.SpeciesConc.*`/`GEOSChem.StateMetLevEdge.*` files
+across all of `jacobian_runs/*/OutputDir/` as its very last step. This is safe by construction, not just by
+intent: `run_inversion.sh` traps `ERR` and exits early on any failure (`send_error` at the top of the
+script), so the cleanup block is only ever reached after `jacobian.py`, `invert.py`/`lognormal_invert.py`,
+and `make_gridded_posterior.py` have all already succeeded for that period. Validated live on a real run
+(periods 27 and 28): confirmed the `"Cleaning up raw jacobian_runs output..."` message and `DONE -- cleanup`
+in each period's own `run_inversion_<jobid>.out` (note: this is a *separate* SLURM job from the main
+`run_imi.sh` orchestrator — its output does **not** appear in `imi_output.log`), and confirmed on disk that
+total run size dropped (179G → 146G) even as two more periods completed, versus growing ~190GB/period
+before the fix.
+
+**Practical notes**:
+- Editing `run_inversion.sh` in a *live* run's own `${RunDirs}/inversion_template/run_inversion.sh` (not the
+  `/projects` source) takes effect starting with the next period **without cancelling the running
+  `run_imi.sh` job** — `run_period()` in `kalman.sh` `cp -r`'s this file fresh into each period's directory
+  every time, and `run_inversion.sh` runs as its own freshly-submitted SLURM job that reads that copy off
+  disk at submission time. This is different from `kalman.sh` itself: `run_imi.sh` sources it once at job
+  start, so `run_period()`'s function body is frozen in memory for the life of that job — editing `kalman.sh`
+  on disk has no effect on an already-running orchestrator.
+- One-time recovery of already-accumulated space (not just the ongoing fix) used the same date-range-match
+  logic manually: for each period with a confirmed `archive_sf/posterior_sf_period{N}.nc` (i.e. already
+  complete), delete its dated files from every `jacobian_runs/*/OutputDir/`. Safe to run concurrently with a
+  live job working on a *later* period, since a period never rereads another period's dated files.
+- If a deleted period's raw jacobian output is ever needed again, it's fully deterministically
+  reconstructible: `archive_sf/prior_sf_period{N}.nc` records the exact prior/scale-factor baseline that
+  period was linearized around, and the meteorology is immutable archived GEOS-FP data — rerunning
+  `change_dates.py` + the jacobian array job for that period's dates reproduces the same output, at the cost
+  of the original compute time.
+
+## `src/notebooks/kf_notebook.ipynb` ships with invalid JSON — fixed (2026-07-27)
+
+`src/notebooks/kf_notebook.ipynb` (official v2.3 notebook, present since at least commit
+`e6d1dea` "Add fixes for 12km simulations") fails to load in Jupyter/nbformat/any JSON parser
+as shipped: `JSON Parse error: Expected ']'`. Root cause is a literal missing comma in one
+cell's `source` array — the `open(...)` config-loading cell has
+```json
+"    open(\"...\"), Loader=yaml.FullLoader\n",
+")"
+"\n",
+```
+where the `")"` line needs a trailing comma before `"\n",`. Confirmed this is upstream, not
+introduced by anything in this fork: the broken line is identical in the pristine repo source
+and in every deployed copy checked (e.g. `kf_inversions/kf_notebook.ipynb` in a live run
+directory) — the only difference between those copies is the `config` path itself (deploy-time
+`sed`/copy logic correctly rewrites the path but doesn't touch or fix this unrelated syntax
+bug). Note `grep -n '^    ")"$'` on this file matches 5 lines total; only this one (currently
+line 55) is broken — the other 4 are legitimately the last line of their cell's `source` array
+(correctly followed by `]`, no trailing comma needed) and must not be touched.
+**Fix applied**: added the missing trailing comma, both in `src/notebooks/kf_notebook.ipynb`
+(this repo) and in the already-deployed copy under the live `SCA_Blended_Normal_12km_...`
+run's `kf_inversions/`. Worth reporting upstream, same as the other pre-existing v2.3 notebook
+bugs already documented above (`visualization_notebook.ipynb`'s `super_observations_GC.nc`
+path).
+
+**Second, separate bug found in the same file** (`kalman.sh:20-22`'s deploy step, not the
+notebook's own JSON): the placeholder config path gets replaced with `$ConfigPath`
+(`${InversionPath}/${ConfigFile}` — the *live*, mutable config file in the repo root that was
+used to launch `run_imi.sh`), not a path to this specific run's own archived
+`${RunDirs}/config_${RunName}.yml`. Since `config_kalman.yml` (or whatever `ConfigFile` is)
+keeps getting edited for later runs/periods (as this session did repeatedly — `FirstPeriod`,
+`CleanUpJacobianRuns`, etc.), opening an older run's deployed `kf_notebook.ipynb` would load
+whatever the repo-root config *currently* says, not what actually produced that run's results
+— silently wrong for after-the-fact review. **Fix applied**: `kalman.sh`'s `sed` now
+substitutes in `../config_${RunName}.yml` (relative, one level up from `kf_inversions/`,
+pointing at the run's own stable archived config) instead of `$ConfigPath`. Only affects
+future `run_imi.sh` invocations — `kalman.sh` is sourced once at job start, so this doesn't
+retroactively fix already-deployed copies from a currently-running job (same
+sourced-once-at-startup behavior noted elsewhere in this file).
+
+**Third, separate bug in the same notebook**: the cell that builds `results_prefixes` (the
+list of per-period result directories used for every downstream emissions/DOFS plot) assumes
+*every* subdirectory of `kf_inversions/` matches the `period<N>` naming convention:
+```python
+results_prefixes = sorted(
+    [f"./{name}/" for name in os.listdir(cwd) if os.path.isdir(os.path.join(cwd, name))],
+    key=extract_number,
+)
+```
+This breaks (`ValueError: invalid literal for int() with base 10: ''`) as soon as any other
+directory exists alongside the `period{N}` ones — which happens on any real Kalman run once at
+least one period has completed, because `visualization_notebook.ipynb` saves its own per-period
+plots/HTML reports to `kf_inversions/output/period_N_plots/` (underscore-separated, a
+completely different naming scheme — see the `plot_save_path` discussion earlier in this file).
+Jupyter's own `.ipynb_checkpoints/` (created just from opening/editing this notebook) triggers
+the identical failure. `extract_number()` itself is fine; the bug is the unfiltered directory
+scan feeding it. **Fix applied**: filter to `re.fullmatch(r"period\d+", name)` before building
+`results_prefixes`, in both `src/notebooks/kf_notebook.ipynb` and the live v3 run's deployed
+copy.
+
+**Fourth bug, same notebook — API signature drift**: `TypeError: get_posterior_emissions()
+missing 1 required positional argument: 'species'`. `src/inversion_scripts/utils.py`'s
+`get_posterior_emissions(prior, scale, species, OptimizeSoil=False)` requires `species`
+positionally, but the notebook's only call site (cell computing `posteriors_ds`) only ever
+passed `(priors_ds[i], scales[i])` — two args. `utils.py` was evidently updated (adding
+`species`, likely for CO2/CH4 generality) without this notebook's call site being updated to
+match. `species` was already defined earlier in the notebook (`species = config["Species"]`),
+so the fix is just passing it through: `get_posterior_emissions(priors_ds[i], scales[i],
+species)`. This one took noticeably long to actually error out — `priors_ds`/`scales` get
+built first (one `get_period_mean_emissions`/`xr.load_dataset` call per period, i.e. real I/O
+across all 74 periods) before the broken call is ever reached, so the failure surfaces well
+after the cell starts running, not immediately.
+
+## Which meteorology actually drives transport in a nested 0.125x0.15625 run (2026-08-03)
+
+Investigated while building a site-level "footprint"/wind analysis (`src/notebooks/site_footprint_review.ipynb`,
+`site_met_review.ipynb`) to confirm which archived wind data GEOS-Chem's own transport (advection)
+actually reads, as opposed to what's easiest to find in `ExtData/`. Two candidate archives exist
+on disk and it is not obvious from directory names alone which one the model uses:
+
+- `ExtData/GEOS_0.25x0.3125_NA/GEOS_FP/` — the standard native-resolution GEOS-FP archive
+  (`A1`, `A3dyn`, `A3cld`, `A3mstC`, `A3mstE`, `I3`, `CN` collections). `A1` is hourly and has
+  `U10M`/`V10M` (10m diagnostic wind), but that is a *diagnosed near-surface* field, not the 3D
+  dynamical wind used for advection.
+- `ExtData/GEOS_0.125x0.15625_NA/GEOS_FP_DerivedWinds/` — a separate, purpose-built, native
+  0.125x0.15625, hourly product (`A1dyn`: `UA`/`VA` at 72 levels; `I1dyn`: `PS`/`SPHU`). File
+  metadata: title "GEOS FP (Forward Processing) Derived Wind Fields", built via
+  https://github.com/LiamBindle/fv3_mass_flux_tools — i.e. a mass-flux-consistent wind product
+  specifically constructed to support nested high-resolution transport.
+
+**Confirmed: it's the second one.** The actual met config lives in `template_run/HEMCO_Config.rc`
+(copied into every `jacobian_runs/*/`, `spinup_run/`, `posterior_run/`) — not
+`hemco_prior_emis/HEMCO_Config.rc`, which is a separate, standalone config used only to
+precompute prior emissions offline and has `METEOROLOGY: false`. The simulation's own copy has
+`METEOROLOGY: true` (`template_run/HEMCO_Config.rc:52`) and includes
+`HEMCO_Config.rc.gmao_metfields_0125` (`:1042-1044`), which defines `METDIR` = the standard
+0.25-deg `GEOS_FP` archive and `HIGHRES` = `GEOS_FP_DerivedWinds`. Critically, the standard
+archive's `A3dyn` block (`$METDIR`, lines ~100-103) supplies only `DTRAIN`/`OMEGA`/`RH` — **no
+U or V at all** — while `State_Met%U`/`V` are read from the `$HIGHRES` block (`UA`/`VA` from
+`A1dyn`, `PS`/`SPHU` from `I1dyn`, ~lines 122-129), hourly, at native 0.125x0.15625 resolution.
+`src/components/template_component/template.sh` wires in this specific met-fields file
+whenever `Res == "0.125x0.15625"`, so the `DerivedWinds` selection is deliberate and
+resolution-triggered, not incidental. HEMCO reads the exact matching hourly snapshot each hour
+(cycle flag `EFY` = exact/forced, no inter-file time-interpolation); whether GEOS-Chem's core
+transport further sub-interpolates within that hour down to its own 150s dynamics timestep
+(`transport_timestep_in_s: 150` in `geoschem_config.yml`) was not traced and is left open.
+
+**Practical implication for site-level "zoom in" analyses**: `Met_U10M`/`Met_V10M` (what
+`site_met_review.ipynb` currently reads from a run's `GEOSChem.StateMet.*.nc4` output) is a
+reasonable proxy for "what a ground sensor would feel," but it is not the field the inversion's
+own transport was actually built on. When moving from the current weekly-mean coarse pass to a
+genuinely hourly, event-level comparison, pull `UA`/`VA` directly from
+`ExtData/GEOS_0.125x0.15625_NA/GEOS_FP_DerivedWinds/YYYY/MM/DD/*.A1dyn.*.nc4` instead — that is
+the actual data provided to the inversion, at the resolution the inversion actually ran at, not
+a diagnostic proxy for it.
+
+## `kf_notebook.ipynb`'s sector-composition plots: which "prior" they actually use (2026-08-06)
+
+Investigated after questioning whether the regional per-sector posterior/prior ratio plot
+(`kf_notebook.ipynb`'s "Sector composition over time" section) was silently comparing against a
+Kalman-filter-nudged, rolling prior rather than the true original one. It is not — traced the
+exact call chain and confirmed empirically. Two separate, unrelated "prior" concepts exist in
+this run and it's easy to conflate them:
+
+- **`archive_sf/prior_sf_period{N}.nc`** (`prepare_sf.py`) — a *cumulative, nudged* multiplier
+  on period 1's original prior, generally not 1 for `N > 1`. This is what
+  `landfill_plume_202508.ipynb`'s scale-factor-change map uses, and the *incremental*
+  single-period correction there is `posterior_sf/prior_sf` (see that notebook's own intro for
+  the full derivation).
+- **`hemco_prior_emis/OutputDir`** (read via `get_period_mean_emissions`, `prior_cache_path` in
+  `kf_notebook.ipynb`) — the true, un-nudged, original HEMCO emissions for each period's own
+  real calendar dates, completely untouched by the Kalman filter. This is what feeds
+  `sector_totals_df["prior_Tg"]` and therefore every sector-composition plot. Confirmed by
+  direct calculation: Landfills' `prior_Tg` was bit-for-bit identical (0.25401 Tg/yr) at periods
+  1 (Aug 2024), 30 (Feb 2025), 53 (Jul 2025), and 55 (Aug 2025); a genuinely seasonal sector
+  (Wetlands) correctly varied a lot over the same periods (0.0027 / 0.0255 / 0.0031 Tg/yr),
+  proving the flatness is a real property of the Landfills source data, not a frozen/stale
+  read. `posterior_Tg = prior_Tg * posterior_sf_period{N}` (the cumulative absolute SF above),
+  so `posterior_Tg/prior_Tg` in this notebook's plots is already expressed against the *true*
+  original prior throughout — no fix was needed.
+
+**Why Landfills specifically comes out flat in this ROI, despite EDGARv8 having genuine monthly
+Landfills data**: `hemco_prior_emis/HEMCO_Config.rc` has two competing Landfills sources at the
+same HEMCO category (5): `GHGI_LANDFILLS_IND/MSW/COMP` (masked to `CONUS_MASK`, hierarchy 100,
+annual-only files) and `EDGAR8_CH4_SWD_LDF` (global, no mask, hierarchy 1, genuinely monthly
+files, `.../1-12/1/0`). HEMCO uses the highest-hierarchy source wherever it has data within a
+category; since GHGI's hierarchy (100) vastly outranks EDGAR's (1) and GHGI covers all of
+CONUS, the annual GHGI product wins everywhere in this California ROI and EDGAR's monthly
+variation never surfaces here (it would only show up somewhere outside GHGI's national
+coverage). Not yet tested: deliberately raising EDGARv8's hierarchy above GHGI's for Landfills
+specifically, to get monthly resolution in this ROI at the cost of losing the (presumably more
+accurate) GHGI national inventory — a live idea, not yet acted on.
+
+**Separately, not the same file**: the standalone concentration-prior run
+(`gc_0125x015625_NA_47L_geosfp_CH4_imi_v3_prior`, used as `PRIOR_CONC_DIR`/`FIXED_PRIOR_DIR` for
+concentration plots elsewhere) has its own bundled `HEMCO_diagnostics.202508010000.nc` — checked
+it while looking for an independent cross-check of `hemco_prior_emis`, and found it's empty
+(every sector, including Livestock, sums to exactly 0.0 Tg over the ROI). Not pursued further
+since nothing in this notebook family actually reads that file (the standalone run is only ever
+used for its `SpeciesConc` output), but worth knowing if anyone considers using it for anything
+emissions-related in the future.
+
 ## Cross-cutting notes
 
 - **`SafeMode` doesn't cover every stage.** `run_imi.sh`'s own `SafeMode` check only guards

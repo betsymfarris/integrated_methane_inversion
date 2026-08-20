@@ -41,6 +41,10 @@ echo $PythonEnv
 source ${invPath}/${PythonEnv}
 eval $(python ${invPath}/src/utilities/parse_yaml.py ${invPath}/${configFile})
 
+# Optional; not every config sets this, so default to false for
+# backward compatibility with existing config files.
+CleanUpJacobianRuns="${CleanUpJacobianRuns:-false}"
+
 #=======================================================================
 # Configuration (these settings generated on initial setup)
 #=======================================================================
@@ -179,6 +183,24 @@ else
     printf "Calling make_gridded_posterior.py\n"
     python ${InvDir}/make_gridded_posterior.py $posteriorSF $StateVectorFile $GriddedPosterior; wait
     printf "DONE -- make_gridded_posterior.py\n\n"
+fi
+
+#=======================================================================
+# Clean up raw per-run diagnostic output for this period now that its
+# Jacobian/posterior scale factors are built (only reached on success,
+# since this script traps ERR and exits early otherwise). Only in
+# KalmanMode, where jacobian_runs/ is reused across many periods and
+# otherwise accumulates every period's raw output indefinitely.
+#=======================================================================
+if "$CleanUpJacobianRuns" && "$KalmanMode"; then
+    printf "\nCleaning up raw jacobian_runs output for ${StartDate}-${EndDate}...\n"
+    d="$StartDate"
+    while [ "$d" -lt "$EndDate" ]; do
+        find "${JacobianRunsDir}" -path "*/OutputDir/GEOSChem.SpeciesConc.${d}_0000z.nc4" -delete
+        find "${JacobianRunsDir}" -path "*/OutputDir/GEOSChem.StateMetLevEdge.${d}_0000z.nc4" -delete
+        d=$(date -d "${d} +1 day" +%Y%m%d)
+    done
+    printf "DONE -- cleanup\n\n"
 fi
 
 printf "Exiting run_inversion.sh"
